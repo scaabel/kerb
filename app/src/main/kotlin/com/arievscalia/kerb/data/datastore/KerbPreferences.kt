@@ -1,40 +1,45 @@
 package com.arievscalia.kerb.data.datastore
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "kerb_prefs")
-
+/** Small, synchronous settings also read by the boot receiver. Room alone owns trip state. */
 @Singleton
-class KerbPreferences @Inject constructor(
-    @ApplicationContext private val context: Context
-) {
-    private object Keys {
-        val CURRENT_TRIP_ID = stringPreferencesKey("current_trip_id")
-        val WIDGET_LAST_REFRESH = longPreferencesKey("widget_last_refresh")
+class KerbPreferences @Inject constructor(@ApplicationContext context: Context) {
+    private val settings = context.getSharedPreferences("monitoring", Context.MODE_PRIVATE)
+    private val requested = MutableStateFlow(settings.getBoolean("enabled", false))
+    val enabled = requested.asStateFlow()
+
+    fun enable(value: Boolean) {
+        settings.edit().putBoolean("enabled", value).apply()
+        requested.value = value
     }
 
-    val currentTripId: Flow<String?> = context.dataStore.data
-        .map { it[Keys.CURRENT_TRIP_ID] }
-
-    suspend fun setCurrentTripId(id: String?) {
-        context.dataStore.edit { prefs ->
-            if (id == null) prefs.remove(Keys.CURRENT_TRIP_ID)
-            else prefs[Keys.CURRENT_TRIP_ID] = id
+    var diagnostics: Boolean
+        get() = settings.getBoolean("diagnostics", false)
+        set(value) {
+            settings.edit().apply {
+                putBoolean("diagnostics", value)
+                if (!value) remove("events")
+            }.apply()
         }
+
+    fun events(): String = settings.getString("events", "").orEmpty()
+
+    // Only fixed event labels. Never record reminder content, device IDs or locations.
+    fun record(event: Event) {
+        if (!diagnostics) return
+        val line = "${java.time.Instant.now()}  ${event.name}"
+        val lines = (listOf(line) + events().lines()).take(50)
+        settings.edit().putString("events", lines.joinToString("\n")).apply()
     }
 
-    suspend fun setWidgetLastRefresh(timestamp: Long) {
-        context.dataStore.edit { it[Keys.WIDGET_LAST_REFRESH] = timestamp }
+    enum class Event {
+        START_REQUESTED, START_FAILED, MONITORING, STOPPED, CONNECTED, DISCONNECTED,
+        RESUMED, TRIP_STARTED, TRIP_ENDED, ALERT_POSTED, ALERT_BLOCKED, STORAGE_ERROR
     }
 }

@@ -33,7 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +56,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAddReminder by remember { mutableStateOf(false) }
+    var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -88,7 +88,8 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
 
             // Connection status pill
-            ConnectionStatusPill(isConnected = uiState.isConnected)
+            MonitoringPanel()
+            ConnectionStatusPill(isConnected = uiState.tripId != null)
 
             Spacer(Modifier.height(20.dp))
 
@@ -112,7 +113,8 @@ fun HomeScreen(
                 item {
                     // Add reminder dashed button
                     OutlinedCard(
-                        onClick = { showAddReminder = true },
+                        enabled = uiState.tripId != null,
+                        onClick = { addingTo = uiState.tripId },
                         modifier = Modifier.fillMaxWidth(),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         shape = RoundedCornerShape(12.dp),
@@ -145,7 +147,7 @@ fun HomeScreen(
 
             // Session card
             val connectedAt = uiState.connectedAt
-            if (uiState.isConnected && connectedAt != null) {
+            if (connectedAt != null) {
                 Spacer(Modifier.height(12.dp))
                 SessionCard(connectedAt = connectedAt)
             }
@@ -154,14 +156,14 @@ fun HomeScreen(
         }
     }
 
-    if (showAddReminder) {
-        AddReminderSheet(onDismiss = { showAddReminder = false })
+    addingTo?.let { id ->
+        AddReminderSheet(tripId = id, onDismiss = { addingTo = null })
     }
 }
 
 @Composable
 private fun ConnectionStatusPill(isConnected: Boolean) {
-    val label = if (isConnected) "● Connected" else "○ Disconnected"
+    val label = if (isConnected) "● Active trip" else "○ No active trip"
     val containerColor = if (isConnected)
         MaterialTheme.colorScheme.primaryContainer
     else

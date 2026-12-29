@@ -1,38 +1,44 @@
 package com.arievscalia.kerb.data.repository
 
-import com.arievscalia.kerb.data.db.ReminderDao
+import androidx.room.withTransaction
+import com.arievscalia.kerb.data.db.KerbDatabase
 import com.arievscalia.kerb.data.db.ReminderEntity
 import com.arievscalia.kerb.data.db.ReminderTrigger
-import com.arievscalia.kerb.data.db.TripDao
 import com.arievscalia.kerb.data.db.TripEntity
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import javax.inject.Inject
 
 class TripRepositoryImpl @Inject constructor(
-    private val tripDao: TripDao,
-    private val reminderDao: ReminderDao
+    private val db: KerbDatabase
 ) : TripRepository {
+    private val tripDao = db.tripDao()
+    private val reminderDao = db.reminderDao()
 
-    override suspend fun startTrip(): TripEntity {
-        val trip = TripEntity(
-            id = UUID.randomUUID().toString(),
-            connectedAt = System.currentTimeMillis()
-        )
+    private suspend fun repair(): TripEntity? {
+        val active = tripDao.getActive() ?: return null
+        tripDao.closeOlder(active.id, active.connectedAt)
+        return active
+    }
+
+    override suspend fun recoverActiveTrip(): TripEntity? = db.withTransaction { repair() }
+
+    override fun observeActiveTrip(): Flow<TripEntity?> = tripDao.observeActive()
+
+    override suspend fun startIfIdle(at: Long): TripEntity? = db.withTransaction {
+        if (repair() != null) return@withTransaction null
+        val trip = TripEntity(id = UUID.randomUUID().toString(), connectedAt = at)
         tripDao.insert(trip)
-        return trip
+        trip
     }
 
-    override suspend fun endTrip(tripId: String) {
-        val trip = tripDao.getById(tripId) ?: return
-        val disconnectedAt = System.currentTimeMillis()
-        tripDao.update(
-            trip.copy(
-                disconnectedAt = disconnectedAt,
-                durationMs = disconnectedAt - trip.connectedAt
-            )
-        )
-    }
+    override suspend fun finishIfActive(tripId: String, at: Long): List<ReminderEntity>? =
+        db.withTransaction {
+            if (repair()?.id != tripId || tripDao.close(tripId, at) != 1) {
+                return@withTransaction null
+            }
+            reminderDao.getByTripIdOnce(tripId)
+        }
 
     override suspend fun getActiveTrip(): TripEntity? = tripDao.getActive()
 
@@ -42,7 +48,8 @@ class TripRepositoryImpl @Inject constructor(
         tripId: String,
         text: String,
         trigger: ReminderTrigger
-    ): ReminderEntity {
+    ): ReminderEntity? = db.withTransaction {
+        if (tripDao.getActive()?.id != tripId || text.isBlank()) return@withTransaction null
         val reminder = ReminderEntity(
             id = UUID.randomUUID().toString(),
             tripId = tripId,
@@ -51,7 +58,7 @@ class TripRepositoryImpl @Inject constructor(
             createdAt = System.currentTimeMillis()
         )
         reminderDao.insert(reminder)
-        return reminder
+        reminder
     }
 
     override fun getRemindersForTrip(tripId: String): Flow<List<ReminderEntity>> =

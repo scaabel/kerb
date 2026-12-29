@@ -24,20 +24,17 @@ import androidx.glance.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.glance.unit.ColorProvider
 import com.arievscalia.kerb.MainActivity
-import com.arievscalia.kerb.data.datastore.KerbPreferences
 import com.arievscalia.kerb.data.db.ReminderEntity
 import com.arievscalia.kerb.data.repository.TripRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.flow.first
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface KerbWidgetEntryPoint {
     fun tripRepository(): TripRepository
-    fun kerbPreferences(): KerbPreferences
 }
 
 class KerbWidget : GlanceAppWidget() {
@@ -48,9 +45,7 @@ class KerbWidget : GlanceAppWidget() {
             KerbWidgetEntryPoint::class.java
         )
         val repo = entryPoint.tripRepository()
-        val prefs = entryPoint.kerbPreferences()
-
-        val tripId = prefs.currentTripId.first()
+        val tripId = repo.getActiveTrip()?.id
         val isConnected = tripId != null
         val reminders = if (tripId != null) {
             repo.getRemindersForTripOnce(tripId)
