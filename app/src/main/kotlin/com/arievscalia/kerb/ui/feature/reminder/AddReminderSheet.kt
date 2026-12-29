@@ -25,7 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -35,13 +36,25 @@ import com.arievscalia.kerb.data.db.ReminderTrigger
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddReminderSheet(
+    tripId: String,
     onDismiss: () -> Unit,
     viewModel: AddReminderViewModel = hiltViewModel()
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var text by remember { mutableStateOf("") }
-    var trigger by remember { mutableStateOf(ReminderTrigger.LEAVING) }
+    var text by rememberSaveable(tripId) { mutableStateOf("") }
+    var trigger by rememberSaveable(tripId) { mutableStateOf(ReminderTrigger.LEAVING) }
     val focusRequester = remember { FocusRequester() }
+
+    var saving by remember { mutableStateOf(false) }
+    var expired by remember { mutableStateOf(false) }
+    fun save() {
+        if (saving || expired || text.isBlank()) return
+        saving = true
+        viewModel.saveReminder(tripId, text, trigger) { saved ->
+            saving = false
+            if (saved) onDismiss() else expired = true
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -63,13 +76,14 @@ fun AddReminderSheet(
 
             Spacer(Modifier.height(16.dp))
 
+            if (expired) Text("This trip has ended. Copy your reminder before closing.")
+            LaunchedEffect(Unit) { focusRequester.requestFocus() }
             OutlinedTextField(
                 value = text,
                 onValueChange = { if (it.length <= 200) text = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .onGloballyPositioned { focusRequester.requestFocus() },
+                    .focusRequester(focusRequester),
                 placeholder = { Text("What do you need to remember?") },
                 singleLine = false,
                 maxLines = 4,
@@ -78,7 +92,7 @@ fun AddReminderSheet(
                     imeAction = ImeAction.Done
                 ),
                 keyboardActions = KeyboardActions(onDone = {
-                    viewModel.saveReminder(text, trigger, onDismiss)
+                    save()
                 })
             )
 
@@ -106,9 +120,9 @@ fun AddReminderSheet(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                onClick = { viewModel.saveReminder(text, trigger, onDismiss) },
+                onClick = { save() },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = text.isNotBlank()
+                enabled = !saving && !expired && text.isNotBlank()
             ) {
                 Text("Save reminder")
             }

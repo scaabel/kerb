@@ -22,6 +22,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE tripId = :tripId ORDER BY createdAt ASC")
     suspend fun getByTripIdOnce(tripId: String): List<ReminderEntity>
 
+    @Query("SELECT * FROM reminders WHERE tripId IN (SELECT id FROM trips WHERE disconnectedAt IS NOT NULL) ORDER BY createdAt ASC")
+    fun getCompletedTripReminders(): Flow<List<ReminderEntity>>
+
     @Query("UPDATE reminders SET isComplete = :isComplete WHERE id = :id")
     suspend fun setComplete(id: String, isComplete: Boolean)
 

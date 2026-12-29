@@ -1,13 +1,20 @@
 package com.arievscalia.kerb.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.arievscalia.kerb.MainActivity
+import com.arievscalia.kerb.data.datastore.KerbPreferences
+import com.arievscalia.kerb.data.datastore.KerbPreferences.Event
 
 object NotificationHelper {
 
@@ -52,59 +59,59 @@ object NotificationHelper {
             .setSilent(true)
             .build()
 
-    fun buildConnectNotification(context: Context): Notification {
-        val addReminderIntent = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).apply {
-                action = ACTION_ADD_REMINDER
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val dismissIntent = PendingIntent.getActivity(
-            context, 1,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(context, CHANNEL_CONNECT)
-            .setContentTitle("You just entered the car")
-            .setContentText("Need to set a reminder?")
-            .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .addAction(0, "Add reminder", addReminderIntent)
-            .addAction(0, "Not now", dismissIntent)
-            .build()
+    fun clearEntry(context: Context, tripId: String) {
+        context.getSystemService(NotificationManager::class.java).cancel(tripId, NOTIF_ID_CONNECT)
     }
 
-    fun buildDisconnectNotification(context: Context): Notification {
-        val viewListIntent = PendingIntent.getActivity(
-            context, 2,
-            Intent(context, MainActivity::class.java).apply {
-                action = ACTION_VIEW_LIST
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val dismissIntent = PendingIntent.getActivity(
-            context, 3,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+    fun show(context: Context, tripId: String, entering: Boolean, preferences: KerbPreferences) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = if (entering) CHANNEL_CONNECT else CHANNEL_DISCONNECT
+        val id = if (entering) NOTIF_ID_CONNECT else NOTIF_ID_DISCONNECT
+        if ((Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED) || !manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) {
+            preferences.record(Event.ALERT_BLOCKED)
+            return
+        }
 
-        return NotificationCompat.Builder(context, CHANNEL_DISCONNECT)
-            .setContentTitle("Time to leave — heads up")
-            .setContentText("Double-check your list.")
+        // Include the trip in PendingIntent identity even when multiple exits are pending.
+        val uri = Uri.parse("kerb://trip/$tripId")
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val open = PendingIntent.getActivity(context, id,
+            Intent(context, MainActivity::class.java).apply {
+                action = if (entering) ACTION_ADD_REMINDER else ACTION_VIEW_LIST
+                data = uri
+                this.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }, flags)
+        val dismiss = PendingIntent.getBroadcast(context, id,
+            Intent(context, DismissReceiver::class.java).apply {
+                data = uri
+                putExtra("notification", id)
+            }, flags)
+        val notification = NotificationCompat.Builder(context, channel)
+            .setContentTitle(if (entering) "Trip started" else "Check your reminders")
+            .setContentText(if (entering) "Need to set a reminder?" else "You have unfinished items from this trip.")
             .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open)
             .setAutoCancel(true)
-            .addAction(0, "View list", viewListIntent)
-            .addAction(0, "Dismiss", dismissIntent)
+            .addAction(0, if (entering) "Add reminder" else "View list", open)
+            .addAction(0, if (entering) "Not now" else "Dismiss", dismiss)
             .build()
+        try {
+            manager.notify(tripId, id, notification)
+            preferences.record(Event.ALERT_POSTED)
+        } catch (_: SecurityException) {
+            preferences.record(Event.ALERT_BLOCKED)
+        }
+    }
+}
+
+class DismissReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val tag = intent.data?.lastPathSegment ?: return
+        val id = intent.getIntExtra("notification", -1)
+        context.getSystemService(NotificationManager::class.java).cancel(tag, id)
     }
 }
