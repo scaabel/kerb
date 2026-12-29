@@ -13,6 +13,7 @@ interface TripRepository {
     fun observeActiveTrip(): Flow<TripEntity?>
     suspend fun recoverActiveTrip(): TripEntity?
     suspend fun getActiveTrip(): TripEntity?
+    fun getCompletedTripReminders(): Flow<List<ReminderEntity>>
     fun getAllTrips(): Flow<List<TripEntity>>
 
     suspend fun addReminder(tripId: String, text: String, trigger: ReminderTrigger): ReminderEntity?

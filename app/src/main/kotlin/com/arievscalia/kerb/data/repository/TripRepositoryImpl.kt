@@ -42,6 +42,8 @@ class TripRepositoryImpl @Inject constructor(
 
     override suspend fun getActiveTrip(): TripEntity? = tripDao.getActive()
 
+    override fun getCompletedTripReminders() = reminderDao.getCompletedTripReminders()
+
     override fun getAllTrips(): Flow<List<TripEntity>> = tripDao.getAll()
 
     override suspend fun addReminder(

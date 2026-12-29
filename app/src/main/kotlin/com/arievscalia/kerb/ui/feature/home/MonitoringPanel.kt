@@ -43,7 +43,7 @@ class MonitoringViewModel @Inject constructor(
 }
 
 @Composable
-fun MonitoringPanel(model: MonitoringViewModel = hiltViewModel()) {
+fun MonitoringPanel(hasActiveTrip: Boolean, model: MonitoringViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val monitor = model.monitor
     val prefs = monitor.preferences
@@ -76,6 +76,9 @@ fun MonitoringPanel(model: MonitoringViewModel = hiltViewModel()) {
         })
     }
     Row {
+        if (!enabled && hasActiveTrip) {
+            TextButton(onClick = model::disable) { Text("Close previous trip") }
+        }
         if (status == Monitoring.Status.BLOCKED) {
             TextButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

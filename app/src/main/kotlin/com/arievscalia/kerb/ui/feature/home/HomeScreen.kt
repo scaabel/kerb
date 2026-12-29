@@ -88,7 +88,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
 
             // Connection status pill
-            MonitoringPanel()
+            MonitoringPanel(hasActiveTrip = uiState.tripId != null)
             ConnectionStatusPill(isConnected = uiState.tripId != null)
 
             Spacer(Modifier.height(20.dp))

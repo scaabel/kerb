@@ -2,19 +2,19 @@ package com.arievscalia.kerb.service
 
 import android.Manifest
 import android.app.Notification
-import android.net.Uri
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.content.ContextCompat
-import com.arievscalia.kerb.data.datastore.KerbPreferences
-import com.arievscalia.kerb.data.datastore.KerbPreferences.Event
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.arievscalia.kerb.MainActivity
+import com.arievscalia.kerb.data.datastore.KerbPreferences
+import com.arievscalia.kerb.data.datastore.KerbPreferences.Event
 
 object NotificationHelper {
 

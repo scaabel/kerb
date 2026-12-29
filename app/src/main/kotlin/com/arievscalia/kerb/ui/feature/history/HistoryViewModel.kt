@@ -8,7 +8,7 @@ import com.arievscalia.kerb.data.repository.TripRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -30,19 +30,16 @@ class HistoryViewModel @Inject constructor(
     private val tripRepository: TripRepository
 ) : ViewModel() {
 
-    val uiState: StateFlow<HistoryUiState> = tripRepository.getAllTrips()
-        .map { trips ->
-            val summaries = trips
-                .filter { it.disconnectedAt != null } // only completed trips
-                .map { trip ->
-                    val reminders = tripRepository.getRemindersForTripOnce(trip.id)
-                    TripSummary(trip, reminders)
-                }
-            HistoryUiState(trips = summaries)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = HistoryUiState()
-        )
+    val uiState: StateFlow<HistoryUiState> = combine(
+        tripRepository.getAllTrips(), tripRepository.getCompletedTripReminders()
+    ) { trips, reminders ->
+        val perTrip = reminders.groupBy { it.tripId }
+        HistoryUiState(trips.filter { it.disconnectedAt != null }.map { trip ->
+            TripSummary(trip, perTrip[trip.id].orEmpty())
+        })
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = HistoryUiState()
+    )
 }

@@ -82,4 +82,17 @@ class TripRepositoryTest {
         assertEquals(0L, trip.durationMs!!)
         assertEquals(150L, trip.disconnectedAt!!)
     }
+
+    @Test
+    fun postTripChecksUpdateHistoryWithoutTouchingNextTrip() = runBlocking {
+        val trip = requireNotNull(trips.startIfIdle(0))
+        val item = requireNotNull(trips.addReminder(trip.id, "Bag", ReminderTrigger.BOTH))
+        assertTrue(trips.getCompletedTripReminders().first().isEmpty())
+        trips.finishIfActive(trip.id, 10)
+        val next = requireNotNull(trips.startIfIdle(20))
+        trips.setReminderComplete(item.id, true)
+        assertTrue(trips.getCompletedTripReminders().first().single().isComplete)
+        assertTrue(trips.getRemindersForTripOnce(next.id).isEmpty())
+        assertEquals(next.id, trips.getActiveTrip()?.id)
+    }
 }
